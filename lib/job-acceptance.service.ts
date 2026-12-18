@@ -359,8 +359,17 @@ export class JobAcceptanceService {
           const rollbackClient = adminDatabases || databases;
           await rollbackClient.deleteDocument(DATABASE_ID, COLLECTIONS.BOOKINGS, bookingId);
 
-          // Note: Wallet rollback will happen automatically via transaction idempotency
-          // when the winning worker's escrow hold is processed
+          // Refund the escrow hold — without this the funds stay in escrow
+          // forever since the booking no longer exists
+          try {
+            await WalletService.rollbackHold({
+              clientId: job.clientId,
+              bookingId,
+              amountInNaira: job.budgetMax,
+            });
+          } catch (rollbackError) {
+            console.error('Failed to rollback escrow hold:', rollbackError);
+          }
 
           // Check if it's a permission error
           const isPermissionError = updateError.code === 401 || updateError.type === 'user_unauthorized';
@@ -385,6 +394,17 @@ export class JobAcceptanceService {
         console.error('Escrow failed, rolling back booking:', escrowError);
         const rollbackClient = adminDatabases || databases;
         await rollbackClient.deleteDocument(DATABASE_ID, COLLECTIONS.BOOKINGS, bookingId);
+
+        // If the hold succeeded but a later step failed, refund the escrow
+        try {
+          await WalletService.rollbackHold({
+            clientId: job.clientId,
+            bookingId,
+            amountInNaira: job.budgetMax,
+          });
+        } catch (rollbackError) {
+          console.error('Failed to rollback escrow hold:', rollbackError);
+        }
 
         return {
           success: false,

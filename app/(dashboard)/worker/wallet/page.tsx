@@ -9,6 +9,7 @@ import { generatePaymentReference } from "@/lib/utils";
 import { COLLECTIONS, ID } from "@/lib/api";
 import { ApiService } from "@/lib/api";
 import { requestWithdrawOtp, submitWithdrawal } from "@/lib/withdraw-client";
+import { useFees } from "@/hooks/use-fees";
 import type { Wallet, WalletTransaction, BankAccount, Withdrawal } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +34,7 @@ export default function WorkerWalletPage() {
   // Withdraw modal
   const [showWithdrawModal, setShowWithdrawModal] = React.useState(false);
   const [withdrawAmount, setWithdrawAmount] = React.useState('');
+  const { withdrawalFeePercent } = useFees();
   const [withdrawOtp, setWithdrawOtp] = React.useState('');
   const [otpSent, setOtpSent] = React.useState(false);
   const [maskedEmail, setMaskedEmail] = React.useState('');
@@ -323,14 +325,14 @@ export default function WorkerWalletPage() {
         return;
       }
 
-      await submitWithdrawal({
+      const result = await submitWithdrawal({
         userId: user.$id,
         amountInNaira: amount,
         bankAccountId: selectedBankAccount,
         otp: withdrawOtp,
       });
 
-      toast.success('Withdrawal initiated! Funds will arrive in your account shortly (usually within minutes).');
+      toast.success(`Withdrawal initiated! ₦${Number(result.netAmount ?? amount).toLocaleString()} will arrive in your account shortly (₦${Number(result.fee ?? 0).toLocaleString()} fee).`);
       setShowWithdrawModal(false);
       resetWithdrawForm();
       loadWalletData();
@@ -592,6 +594,16 @@ export default function WorkerWalletPage() {
               <p className="text-sm text-gray-500 mt-1">
                 Available: ₦{(wallet?.balance ?? 0).toLocaleString()}
               </p>
+              {parseFloat(withdrawAmount) >= 100 && (
+                <div className="mt-2 p-3 bg-orange-50 border border-orange-200 rounded text-sm">
+                  <p className="text-orange-800">
+                    Withdrawal fee ({withdrawalFeePercent}%): <strong>₦{(Math.round(parseFloat(withdrawAmount) * withdrawalFeePercent) / 100).toLocaleString()}</strong>
+                  </p>
+                  <p className="text-orange-900 font-semibold mt-1">
+                    You'll receive: <strong>₦{(parseFloat(withdrawAmount) - Math.round(parseFloat(withdrawAmount) * withdrawalFeePercent) / 100).toLocaleString()}</strong>
+                  </p>
+                </div>
+              )}
             </div>
 
             {otpSent && (

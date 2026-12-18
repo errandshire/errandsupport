@@ -8,6 +8,7 @@ import { WalletService } from "@/lib/wallet.service";
 import { SettingsService } from "@/lib/settings.service";
 import { paystackProxy } from "@/lib/paystack-client";
 import { requestWithdrawOtp, submitWithdrawal } from "@/lib/withdraw-client";
+import { useFees } from "@/hooks/use-fees";
 import { generatePaymentReference } from "@/lib/utils";
 import type { Wallet, WalletTransaction } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ export default function ClientWalletPage() {
   // Withdrawal modal
   const [showWithdrawModal, setShowWithdrawModal] = React.useState(false);
   const [withdrawAmount, setWithdrawAmount] = React.useState('');
+  const { withdrawalFeePercent } = useFees();
   const [withdrawOtp, setWithdrawOtp] = React.useState('');
   const [otpSent, setOtpSent] = React.useState(false);
   const [maskedEmail, setMaskedEmail] = React.useState('');
@@ -330,14 +332,14 @@ export default function ClientWalletPage() {
         return;
       }
 
-      await submitWithdrawal({
+      const result = await submitWithdrawal({
         userId: user.$id,
         amountInNaira: amount,
         bankAccountId: selectedBankAccount,
         otp: withdrawOtp,
       });
 
-      toast.success(`Withdrawal initiated! ₦${amount.toLocaleString()} is on its way to your bank account.`);
+      toast.success(`Withdrawal initiated! ₦${Number(result.netAmount ?? amount).toLocaleString()} is on its way to your bank account (₦${Number(result.fee ?? 0).toLocaleString()} fee).`);
       setShowWithdrawModal(false);
       resetWithdrawForm();
       loadWalletData();
@@ -577,7 +579,7 @@ export default function ClientWalletPage() {
           <DialogHeader>
             <DialogTitle>Withdraw Money</DialogTitle>
             <DialogDescription>
-              Withdraw funds to your bank account
+              Withdraw funds to your bank account ({withdrawalFeePercent}% fee applies)
             </DialogDescription>
           </DialogHeader>
 
@@ -605,6 +607,16 @@ export default function ClientWalletPage() {
                     min="100"
                     className="mt-2"
                   />
+                  {withdrawAmount && parseFloat(withdrawAmount) >= 100 && (
+                    <div className="mt-2 p-3 bg-orange-50 border border-orange-200 rounded text-sm">
+                      <p className="text-orange-800">
+                        Withdrawal fee ({withdrawalFeePercent}%): <strong>₦{(Math.round(parseFloat(withdrawAmount) * withdrawalFeePercent) / 100).toLocaleString()}</strong>
+                      </p>
+                      <p className="text-orange-900 font-semibold mt-1">
+                        You'll receive: <strong>₦{(parseFloat(withdrawAmount) - Math.round(parseFloat(withdrawAmount) * withdrawalFeePercent) / 100).toLocaleString()}</strong>
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div>

@@ -1,4 +1,4 @@
-import { COLLECTIONS, ID, API_BASE_URL } from './api';
+import { COLLECTIONS, ID, API_BASE_URL, databases, DATABASE_ID } from './api';
 import { SMSService } from './sms.service';
 import { ApiService } from './api';
 
@@ -7,7 +7,7 @@ export interface Notification {
   userId: string;
   title: string;
   message: string;
-  type: 'info' | 'success' | 'warning' | 'error';
+  type: 'info' | 'success' | 'warning' | 'error' | 'broadcast' | 'job_match' | 'payment' | 'message' | 'booking' | 'job';
   isRead: boolean;
   createdAt: string;
   // Additional fields for linking
@@ -22,7 +22,7 @@ interface NotificationData {
   userId: string;
   title: string;
   message: string;
-  type: 'info' | 'success' | 'warning' | 'error';
+  type: 'info' | 'success' | 'warning' | 'error' | 'broadcast' | 'job_match' | 'payment' | 'message' | 'booking' | 'job';
   isRead: boolean;
   bookingId?: string;
   messageId?: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiService } from "@/lib/api";
 import * as React from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -31,8 +32,9 @@ export default function AdminSettingsPage() {
     try {
       setLoading(true);
       const settings = await SettingsService.getSettings();
-      setPlatformFee(settings.platformFeePercent.toString());
-      setClientWithdrawalFee(settings.clientWithdrawalFeePercent.toString());
+      const fees = await ApiService.request<{ commissionPercent: number; withdrawalFeePercent: number }>('/fees');
+      setPlatformFee(String(fees.commissionPercent));
+      setClientWithdrawalFee(String(fees.withdrawalFeePercent));
       setMinWithdrawal(settings.minWithdrawalAmount.toString());
       setAutoReleaseEnabled(settings.autoReleaseEnabled);
       setAutoReleaseHours(settings.autoReleaseHours.toString());
@@ -47,9 +49,17 @@ export default function AdminSettingsPage() {
   const handleSave = async () => {
     try {
       setSaving(true);
+      const commission = parseFloat(platformFee);
+      const withdrawalFee = parseFloat(clientWithdrawalFee);
+      if (!(commission >= 0 && commission <= 50) || !(withdrawalFee >= 0 && withdrawalFee <= 50)) {
+        toast.error('Fees must be between 0% and 50%');
+        return;
+      }
+      await ApiService.request('/admin/fees', {
+        method: 'PUT',
+        body: JSON.stringify({ commissionPercent: commission, withdrawalFeePercent: withdrawalFee }),
+      });
       const result = await SettingsService.updateSettings({
-        platformFeePercent: parseFloat(platformFee),
-        clientWithdrawalFeePercent: parseFloat(clientWithdrawalFee),
         minWithdrawalAmount: parseFloat(minWithdrawal),
         autoReleaseEnabled,
         autoReleaseHours: parseInt(autoReleaseHours)
@@ -116,13 +126,13 @@ export default function AdminSettingsPage() {
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-2">
-              <Label htmlFor="platform-fee">Platform Fee (%)</Label>
+              <Label htmlFor="platform-fee">Job Commission (%)</Label>
               <div className="flex items-center gap-2">
                 <Input
                   id="platform-fee"
                   type="number"
                   min="0"
-                  max="100"
+                  max="50"
                   step="0.1"
                   value={platformFee}
                   onChange={(e) => setPlatformFee(e.target.value)}
@@ -131,20 +141,20 @@ export default function AdminSettingsPage() {
                 <Percent className="h-4 w-4 text-gray-400" />
               </div>
               <p className="text-sm text-gray-600">
-                Fee charged on each booking (currently: {platformFee}%)
+                Share of each completed job kept by ErandWork; the worker receives the rest (currently: {platformFee}%)
               </p>
             </div>
 
             <Separator />
 
             <div className="space-y-2">
-              <Label htmlFor="client-withdrawal-fee">Client Withdrawal Fee (%)</Label>
+              <Label htmlFor="client-withdrawal-fee">Withdrawal Fee (%)</Label>
               <div className="flex items-center gap-2">
                 <Input
                   id="client-withdrawal-fee"
                   type="number"
                   min="0"
-                  max="100"
+                  max="50"
                   step="0.1"
                   value={clientWithdrawalFee}
                   onChange={(e) => setClientWithdrawalFee(e.target.value)}
@@ -153,7 +163,7 @@ export default function AdminSettingsPage() {
                 <Percent className="h-4 w-4 text-gray-400" />
               </div>
               <p className="text-sm text-gray-600">
-                Fee deducted when clients withdraw from wallet (currently: {clientWithdrawalFee}%)
+                Fee deducted from every withdrawal, for clients and workers (currently: {clientWithdrawalFee}%)
               </p>
             </div>
 

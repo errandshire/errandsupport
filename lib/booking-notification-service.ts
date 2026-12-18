@@ -484,10 +484,10 @@ export class BookingNotificationService {
         ]
       );
 
-      return response.documents.map(doc => ({
+      return response.documents.map((doc: any) => ({
         ...doc,
         metadata: doc.metadata ? JSON.parse(doc.metadata) : undefined
-      })) as unknown as BookingNotification[];
+      })) as BookingNotification[];
 
     } catch (error) {
       console.error('Error fetching user notifications:', error);

@@ -1,7 +1,7 @@
 import { DATABASE_ID, COLLECTIONS } from './api';
 import { ID } from '@/lib/api';
 import { JobApplication, JobApplicationWithDetails, JobApplicationStatus } from './types';
-import { NotificationService } from './notification-service';
+import { notificationService as NotificationService } from './notification-service';
 import { ApiService } from './api';
 
 /**

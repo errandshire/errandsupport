@@ -33,6 +33,17 @@ export class WalletService {
    * Get or create wallet for user using VPS API
    * @param userId - User ID to get/create wallet for
    */
+  /** Current platform commission as a fraction (admin-configurable on the server) */
+  static async getCommissionRate(): Promise<number> {
+    try {
+      const fees = await ApiService.request<{ commissionPercent: number }>('/fees');
+      const pct = Number(fees?.commissionPercent);
+      return Number.isFinite(pct) ? pct / 100 : COMMISSION_RATE;
+    } catch {
+      return COMMISSION_RATE;
+    }
+  }
+
   static async getOrCreateWallet(userId: string): Promise<Wallet> {
     try {
       // Try to get existing wallet using VPS API
@@ -237,7 +248,8 @@ export class WalletService {
       const { clientId, workerId, bookingId, amountInNaira } = params;
 
       // Calculate commission
-      const commissionAmount = Math.round(amountInNaira * COMMISSION_RATE);
+      const rate = await this.getCommissionRate();
+      const commissionAmount = Math.round(amountInNaira * rate);
       const workerAmount = amountInNaira - commissionAmount;
 
       // Get both wallets using VPS API
@@ -267,7 +279,7 @@ export class WalletService {
             bookingId,
             reference: transactionId,
             status: 'completed',
-            description: `Payment for booking #${bookingId} (after ${COMMISSION_RATE * 100}% commission)`,
+            description: `Payment for booking #${bookingId} (after ${Math.round(rate * 10000) / 100}% commission)`,
             createdAt: new Date().toISOString()
           })
         });
@@ -297,7 +309,7 @@ export class WalletService {
             bookingId,
             reference: commissionTransactionId,
             status: 'completed',
-            description: `Platform commission (${COMMISSION_RATE * 100}%) for booking #${bookingId}`,
+            description: `Platform commission (${Math.round(rate * 10000) / 100}%) for booking #${bookingId}`,
             createdAt: new Date().toISOString()
           })
         });
@@ -345,7 +357,7 @@ export class WalletService {
 
       console.log(`✅ Released ₦${amountInNaira} for booking ${bookingId}:`);
       console.log(`   Worker receives: ₦${workerAmount.toLocaleString()}`);
-      console.log(`   Platform commission: ₦${commissionAmount.toLocaleString()} (${COMMISSION_RATE * 100}%)`);
+      console.log(`   Platform commission: ₦${commissionAmount.toLocaleString()} (${Math.round(rate * 10000) / 100}%)`);
 
       return {
         success: true,
@@ -407,7 +419,8 @@ export class WalletService {
       console.log(`🔄 Rolling back payment release for booking ${bookingId}...`);
 
       // Calculate what was actually paid to worker (after commission)
-      const commissionAmount = Math.round(amountInNaira * COMMISSION_RATE);
+      const rate = await this.getCommissionRate();
+      const commissionAmount = Math.round(amountInNaira * rate);
       const workerAmount = amountInNaira - commissionAmount;
 
       // Get both wallets using VPS API

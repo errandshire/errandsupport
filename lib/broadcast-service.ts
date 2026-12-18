@@ -1,9 +1,16 @@
 import { COLLECTIONS, DATABASE_ID } from './api';
 import { Query, ID } from '@/lib/api';
 import { emailService } from './email-service';
+import { sendBroadcastEmail, broadcastEmailViaSMTPConfigured } from './broadcast-mailer';
 import { TermiiSMSService } from './termii-sms.service';
 import { notificationService } from './notification-service';
 import { ApiService } from './api';
+import {
+  getTargetedUsers as fetchTargetedUsers,
+  calculateSMSCost as calcSMSCost,
+  htmlToPlainText as toPlainText,
+  generatePreview as genPreview,
+} from './broadcast-utils';
 
 /**
  * Broadcast Service
@@ -115,63 +122,14 @@ export class BroadcastService {
    * Get targeted users based on filters using VPS API
    */
   static async getTargetedUsers(filters: BroadcastFilters): Promise<any[]> {
-    try {
-      let url = '/users?limit=5000';
-
-      // Role filter
-      if (filters.role === 'worker') {
-        url += '&filter_role=worker';
-      } else if (filters.role === 'client') {
-        url += '&filter_role=client';
-      }
-      // 'all' = no role filter
-
-      // Active status filter
-      if (filters.isActive !== undefined) {
-        url += `&filter_status=${filters.isActive ? 'active' : 'inactive'}`;
-      }
-
-      // Registration date filter
-      if (filters.registrationDate) {
-        url += `&greaterThanEqual_$createdAt=${filters.registrationDate.from}`;
-        url += `&lessThanEqual_$createdAt=${filters.registrationDate.to}`;
-      }
-
-      // Query users via VPS API
-      const users = await ApiService.request<any[]>(url);
-
-      // Sort by most recently created first (newest users get priority)
-      users.sort((a: any, b: any) => {
-        const dateA = new Date(a.$createdAt || a.createdAt || 0).getTime();
-        const dateB = new Date(b.$createdAt || b.createdAt || 0).getTime();
-        return dateB - dateA;
-      });
-
-      // Verification status filter (only for workers)
-      if (filters.verificationStatus && filters.verificationStatus.length > 0 && filters.role === 'worker') {
-        // Need to cross-reference with WORKERS collection via VPS API
-        const workerUrl = `/workers?limit=5000&filter_verificationStatus=${filters.verificationStatus.join(',')}`;
-        const workers = await ApiService.request<any[]>(workerUrl);
-
-        // Filter users to only include those with matching verification status
-        const verifiedWorkerUserIds = workers.map((w: any) => w.userId);
-        return users.filter(u => verifiedWorkerUserIds.includes(u.$id));
-      }
-
-      console.log(`📊 Filtered ${users.length} users matching criteria`);
-      return users;
-
-    } catch (error) {
-      console.error('Error fetching targeted users:', error);
-      throw error;
-    }
+    return fetchTargetedUsers(filters);
   }
 
   /**
    * Calculate SMS cost
    */
   static calculateSMSCost(recipientCount: number): number {
-    return recipientCount * SMS_COST_PER_MESSAGE;
+    return calcSMSCost(recipientCount);
   }
 
   /**
@@ -182,33 +140,14 @@ export class BroadcastService {
     sms: string;
     inApp: string;
   } {
-    // SMS - strip HTML and truncate
-    const smsText = this.htmlToPlainText(message.htmlContent || message.content);
-    const smsTruncated = smsText.length > 160
-      ? smsText.substring(0, 157) + '...'
-      : smsText;
-
-    return {
-      email: message.htmlContent,
-      sms: smsTruncated,
-      inApp: message.content
-    };
+    return genPreview(message);
   }
 
   /**
    * Convert HTML to plain text
    */
   static htmlToPlainText(html: string): string {
-    return html
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/p>/gi, '\n\n')
-      .replace(/<[^>]*>/g, '')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .trim();
+    return toPlainText(html);
   }
 
   /**
@@ -249,6 +188,7 @@ export class BroadcastService {
       inAppFailed: 0,
       pushSent: 0,
       pushFailed: 0,
+      firstEmailError: '' as string,
     };
 
     try {
@@ -361,9 +301,10 @@ export class BroadcastService {
             try {
               const resendApiKey = process.env.RESEND_API_KEY?.trim().replace(/^["']|["']$/g, '');
               const fromEmail = (process.env.FROM_EMAIL || 'noreply@erandwork.com').trim().replace(/^["']|["']$/g, '');
+              const useSMTP = broadcastEmailViaSMTPConfigured();
 
-              if (!resendApiKey) {
-                throw new Error('RESEND_API_KEY is not configured');
+              if (!useSMTP && !resendApiKey) {
+                throw new Error('No email sender configured (set EMAIL_HOST/EMAIL_USER/EMAIL_PASS or RESEND_API_KEY)');
               }
 
               const emailHtml = `
@@ -395,23 +336,27 @@ export class BroadcastService {
                 </html>
               `;
 
-              const emailRes = await fetch('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${resendApiKey}`,
-                },
-                body: JSON.stringify({
-                  from: fromEmail,
-                  to: user.email,
-                  subject: message.title,
-                  html: emailHtml,
-                }),
-              });
+              if (useSMTP) {
+                await sendBroadcastEmail({ to: user.email, subject: message.title, html: emailHtml });
+              } else {
+                const emailRes = await fetch('https://api.resend.com/emails', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${resendApiKey}`,
+                  },
+                  body: JSON.stringify({
+                    from: fromEmail,
+                    to: user.email,
+                    subject: message.title,
+                    html: emailHtml,
+                  }),
+                });
 
-              if (!emailRes.ok) {
-                const errBody = await emailRes.json().catch(() => ({}));
-                throw new Error(errBody?.message || `Resend HTTP ${emailRes.status}`);
+                if (!emailRes.ok) {
+                  const errBody = await emailRes.json().catch(() => ({}));
+                  throw new Error(errBody?.message || `Resend HTTP ${emailRes.status}`);
+                }
               }
 
               stats.emailsSent++;
@@ -420,7 +365,7 @@ export class BroadcastService {
               console.error(`❌ BROADCAST EMAIL FAILED for ${user.email}: ${errMsg}`);
               stats.emailsFailed++;
               addFailure(user.email, 'email', errMsg);
-              if (!stats.firstEmailError) (stats as any).firstEmailError = errMsg;
+              if (!stats.firstEmailError) stats.firstEmailError = errMsg;
             }
             // Throttle between individual emails
             await new Promise(resolve => setTimeout(resolve, EMAIL_DELAY_MS));

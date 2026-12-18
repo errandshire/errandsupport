@@ -1,4 +1,4 @@
-import { COLLECTIONS, DATABASE_ID, API_BASE_URL } from './api';
+import { COLLECTIONS, DATABASE_ID, API_BASE_URL, databases } from './api';
 import { Query } from '@/lib/api';
 import { Job } from './types';
 import { notificationService } from './notification-service';
@@ -42,7 +42,7 @@ export class JobNotificationService {
         console.log(`📤 Processing batch of ${workers.length} workers (offset: ${offset})`);
 
         // Process each worker in this batch
-        const notificationPromises = workers.map(async (worker) => {
+        const notificationPromises = workers.map(async (worker: any) => {
           try {
             // 1. Fetch user data for email and phone using VPS API
             const user = await ApiService.request<any>(`/users/${worker.userId}`);
@@ -267,8 +267,8 @@ export class JobNotificationService {
 
       // Send in-app notifications (excluding the worker who accepted)
       const notificationPromises = workers.documents
-        .filter(worker => worker.userId !== excludeWorkerId)
-        .map(async (worker) => {
+        .filter((worker: any) => worker.userId !== excludeWorkerId)
+        .map(async (worker: any) => {
           await notificationService.createNotification({
             userId: worker.userId,
             title: 'Job Filled',

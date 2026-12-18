@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Send, Users, Mail, MessageSquare, Smartphone, Eye, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { BroadcastService } from '@/lib/broadcast-service';
+import { getTargetedUsers, calculateSMSCost, htmlToPlainText, generatePreview } from '@/lib/broadcast-utils';
 
 export default function AdminBroadcastPage() {
   const { user } = useAuth();
@@ -88,12 +88,12 @@ export default function AdminBroadcastPage() {
           registrationDate: getDateRange(),
         };
 
-        const users = await BroadcastService.getTargetedUsers(filters);
+        const users = await getTargetedUsers(filters);
         setRecipientCount(users.length);
 
         // Calculate cost if SMS is enabled
         if (smsEnabled) {
-          setEstimatedCost(BroadcastService.calculateSMSCost(users.length));
+          setEstimatedCost(calculateSMSCost(users.length));
         } else {
           setEstimatedCost(0);
         }
@@ -176,7 +176,7 @@ export default function AdminBroadcastPage() {
             adminId: user.$id,
             message: {
               title,
-              content: BroadcastService.htmlToPlainText(htmlContent),
+              content: htmlToPlainText(htmlContent),
               htmlContent,
             },
             channels: {
@@ -244,9 +244,9 @@ export default function AdminBroadcastPage() {
     }
   };
 
-  const preview = htmlContent ? BroadcastService.generatePreview({
+  const preview = htmlContent ? generatePreview({
     title,
-    content: BroadcastService.htmlToPlainText(htmlContent),
+    content: htmlToPlainText(htmlContent),
     htmlContent,
   }) : null;
 

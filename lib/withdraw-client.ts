@@ -12,9 +12,8 @@ export function submitWithdrawal(params: {
   amountInNaira: number;
   bankAccountId: string;
   otp: string;
-  feeAmount?: number;
 }) {
-  return ApiService.request<{ reference: string; message?: string }>('/wallet/withdraw', {
+  return ApiService.request<{ reference: string; fee?: number; netAmount?: number; message?: string }>('/wallet/withdraw', {
     method: 'POST',
     body: JSON.stringify(params),
   });

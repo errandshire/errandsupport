@@ -151,29 +151,56 @@ export class WorkerSelectionService {
         throw new Error('Failed to hold funds in escrow. Please try again.');
       }
 
-      // 12. Update job status using VPS API
-      await ApiService.request(`/jobs/${jobId}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          status: 'assigned',
-          assignedWorkerId: worker.$id,
-          assignedAt: new Date().toISOString(),
-          bookingId: booking.$id,
-        })
-      });
+      // 12-14. Update job, application, and reject others.
+      // If any of these fail after escrow was held, roll everything back —
+      // otherwise the funds stay in escrow with no assigned worker.
+      try {
+        // 12. Update job status using VPS API
+        await ApiService.request(`/jobs/${jobId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            status: 'assigned',
+            assignedWorkerId: worker.$id,
+            assignedAt: new Date().toISOString(),
+            bookingId: booking.$id,
+          })
+        });
 
-      // 13. Update selected application and link to booking using VPS API
-      await ApiService.request(`/job-applications/${applicationId}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          status: 'selected',
-          selectedAt: new Date().toISOString(),
-          bookingId: booking.$id // Link booking to application for unified acceptance
-        })
-      });
+        // 13. Update selected application and link to booking using VPS API
+        await ApiService.request(`/job-applications/${applicationId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            status: 'selected',
+            selectedAt: new Date().toISOString(),
+            bookingId: booking.$id // Link booking to application for unified acceptance
+          })
+        });
 
-      // 14. Reject all other pending applications (now uses VPS API)
-      await JobApplicationService.rejectPendingApplications(jobId, applicationId);
+        // 14. Reject all other pending applications (now uses VPS API)
+        await JobApplicationService.rejectPendingApplications(jobId, applicationId);
+      } catch (postEscrowError) {
+        console.error('❌ Post-escrow update failed, rolling back booking and escrow:', postEscrowError);
+
+        try {
+          await ApiService.request(`/bookings/${booking.$id}`, {
+            method: 'DELETE'
+          });
+        } catch (deleteError) {
+          console.error('Failed to delete booking during rollback:', deleteError);
+        }
+
+        try {
+          await WalletService.rollbackHold({
+            clientId,
+            bookingId: booking.$id,
+            amountInNaira: job.budgetMax,
+          });
+        } catch (rollbackError) {
+          console.error('Failed to rollback escrow hold:', rollbackError);
+        }
+
+        throw new Error('Failed to complete worker selection. Please try again.');
+      }
 
       // 15. Send notification to selected worker (in-app + SMS)
       try {
