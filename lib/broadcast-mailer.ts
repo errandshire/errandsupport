@@ -31,5 +31,5 @@ export async function sendBroadcastEmail(params: { to: string; subject: string; 
   const transport = getTransporter();
   if (!transport) throw new Error('SMTP broadcast email is not configured');
   const fromEmail = (process.env.EMAIL_FROM || process.env.EMAIL_USER || '').trim();
-  await transport.sendMail({ from: `ErrandWork <${fromEmail}>`, to: params.to, subject: params.subject, html: params.html });
+  await transport.sendMail({ from: `ErandWork <${fromEmail}>`, to: params.to, subject: params.subject, html: params.html });
 }

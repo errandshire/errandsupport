@@ -322,14 +322,14 @@ export class BroadcastService {
                 <body>
                   <div class="container">
                     <div class="header">
-                      <h1>ErrandWork</h1>
+                      <h1>ErandWork</h1>
                     </div>
                     <div class="content">
                       <p>Hi ${user.firstName || user.name?.split(' ')[0] || 'there'},</p>
                       ${message.htmlContent}
                     </div>
                     <div class="footer">
-                      <p>Best regards,<br>The ErrandWork Team</p>
+                      <p>Best regards,<br>The ErandWork Team</p>
                     </div>
                   </div>
                 </body>
@@ -378,7 +378,7 @@ export class BroadcastService {
               stats.smsFailed++;
               addFailure(user.email || user.$id, 'sms', user.phone ? `Invalid phone number: ${user.phone}` : 'No phone number on file');
             } else try {
-              const smsText = `ErrandWork: ${message.title}\n\n${this.htmlToPlainText(message.htmlContent || message.content).substring(0, 140)}`;
+              const smsText = `ErandWork: ${message.title}\n\n${this.htmlToPlainText(message.htmlContent || message.content).substring(0, 140)}`;
 
               const smsResult = await TermiiSMSService.sendSMS({
                 to: smsTo,
